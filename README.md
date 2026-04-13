@@ -1,4 +1,5 @@
 # ELASTIC GLOW — TouchDesigner Hand-Tracking Particle System
+you can see it here: https://prachiraddii.github.io/elastic-glow/
 
 A real-time generative particle system built in TouchDesigner that uses MediaPipe hand tracking to drive elastic spring-physics particles, proximity-based edge connections, and a multi-pass glow composite. Two hands generate independent point clouds; particles spring toward joint positions, connect dynamically by proximity, and emit noise-driven RGB color. The final render stacks blur, additive compositing, and hue-shifted color correction over a live video feed.
 
