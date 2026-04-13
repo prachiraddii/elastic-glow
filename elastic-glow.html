@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ELASTIC GLOW // TD HAND-TRACKING SIM</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap');
+
+:root {
+  --bg: #0a0a08;
+  --grid: rgba(255,255,255,0.04);
+  --accent: #ff4d1c;
+  --accent2: #e8c44a;
+  --dim: rgba(255,255,255,0.18);
+  --mono: 'Share Tech Mono', monospace;
+  --display: 'Bebas Neue', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--bg);
+  color: #fff;
+  font-family: var(--mono);
+  overflow-x: hidden;
+  cursor: crosshair;
+}
+
+/* ─── GRID BACKGROUND ─── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ─── SCANLINES ─── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0,0,0,0.12) 0px,
+    rgba(0,0,0,0.12) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* ─── HEADER ─── */
+header {
+  position: relative;
+  z-index: 10;
+  padding: 24px 32px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  padding-bottom: 20px;
+}
+
+.logo-block h1 {
+  font-family: var(--display);
+  font-size: clamp(36px, 6vw, 72px);
+  letter-spacing: 0.04em;
+  line-height: 0.9;
+  color: #fff;
+}
+.logo-block h1 span {
+  color: var(--accent);
+}
+.logo-block .sub {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+  margin-top: 8px;
+  text-transform: uppercase;
+}
+
+.header-meta {
+  text-align: right;
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  color: var(--dim);
+  line-height: 2;
+}
+.header-meta .tag {
+  display: inline-block;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 2px 8px;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  margin-bottom: 6px;
+}
+
+/* ─── MAIN LAYOUT ─── */
+.main-grid {
+  display: grid;
+  grid-template-columns: 220px 1fr 200px;
+  grid-template-rows: 1fr;
+  height: calc(100vh - 120px);
+  position: relative;
+  z-index: 10;
+}
+
+/* ─── LEFT PANEL ─── */
+.panel-left {
+  border-right: 1px solid rgba(255,255,255,0.08);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow: hidden;
+}
+
+.panel-section-label {
+  font-size: 8px;
+  letter-spacing: 0.25em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+}
+
+.param-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  color: var(--dim);
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.param-row span:last-child {
+  color: #fff;
+  font-size: 10px;
+}
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 2px;
+  background: rgba(255,255,255,0.12);
+  outline: none;
+  margin: 6px 0 12px;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  cursor: pointer;
+  border: none;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--accent) var(--pct, 50%), rgba(255,255,255,0.1) var(--pct, 50%));
+  height: 2px;
+}
+
+.node-chain {
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: rgba(255,255,255,0.3);
+  line-height: 2;
+}
+.node-chain .node-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-left: 1px solid rgba(255,255,255,0.06);
+  padding-left: 8px;
+  transition: color 0.2s, border-color 0.2s;
+}
+.node-chain .node-item.active {
+  color: var(--accent2);
+  border-left-color: var(--accent2);
+}
+.node-chain .node-item::before {
+  content: '▸';
+  font-size: 7px;
+  opacity: 0.5;
+}
+
+/* ─── CANVAS AREA ─── */
+.canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  background: #050503;
+}
+
+#glCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.canvas-corner {
+  position: absolute;
+  font-size: 8px;
+  letter-spacing: 0.15em;
+  color: rgba(255,255,255,0.2);
+}
+.canvas-corner.tl { top: 12px; left: 16px; }
+.canvas-corner.tr { top: 12px; right: 16px; text-align: right; }
+.canvas-corner.bl { bottom: 12px; left: 16px; }
+.canvas-corner.br { bottom: 12px; right: 16px; text-align: right; }
+
+.crosshair-h {
+  position: absolute;
+  left: 0; right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(255,255,255,0.03);
+  pointer-events: none;
+}
+.crosshair-v {
+  position: absolute;
+  top: 0; bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(255,255,255,0.03);
+  pointer-events: none;
+}
+
+/* ─── RIGHT PANEL ─── */
+.panel-right {
+  border-left: 1px solid rgba(255,255,255,0.08);
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow: hidden;
+}
+
+.readout-block {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.readout-block .big-num {
+  font-family: var(--display);
+  font-size: 32px;
+  color: #fff;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  margin: 4px 0;
+}
+.readout-block .big-num.accent { color: var(--accent); }
+.readout-block .big-num.accent2 { color: var(--accent2); }
+
+.status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: rgba(255,255,255,0.2);
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+.status-row .val { color: rgba(255,255,255,0.6); }
+.status-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+  margin-right: 6px;
+  animation: blink 1.4s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+.legend-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.legend-swatch {
+  width: 20px;
+  height: 2px;
+  flex-shrink: 0;
+}
+
+/* ─── FOOTER ─── */
+footer {
+  position: relative;
+  z-index: 10;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 10px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8px;
+  letter-spacing: 0.15em;
+  color: rgba(255,255,255,0.15);
+}
+
+.mode-toggle {
+  display: flex;
+  gap: 2px;
+}
+.mode-btn {
+  background: none;
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.3);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.15em;
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+
+/* ─── MOBILE ─── */
+@media (max-width: 700px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 60vh auto;
+    height: auto;
+  }
+  .panel-left, .panel-right {
+    border: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 16px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header { padding: 16px; }
+  footer { flex-direction: column; gap: 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-block">
+    <h1>ELASTIC<br/><span>GLOW</span></h1>
+    <div class="sub">TD // HAND-TRACKING // PARTICLE SIM // v0.1</div>
+  </div>
+  <div class="header-meta">
+    <div class="tag">LIVE DEMO</div><br/>
+    MEDIAPIPE → CHOP → POP<br/>
+    PROXIMITY + SPRING PHYSICS<br/>
+    GLOW COMPOSITE
+  </div>
+</header>
+
+<div class="main-grid">
+
+  <!-- LEFT PANEL -->
+  <aside class="panel-left">
+    <div>
+      <div class="panel-section-label">Parameters</div>
+
+      <div class="param-row"><span>SPRING K</span><span id="vK">65</span></div>
+      <input type="range" id="slK" min="1" max="150" value="65"/>
+
+      <div class="param-row"><span>DAMPING</span><span id="vD">15</span></div>
+      <input type="range" id="slD" min="1" max="60" value="15"/>
+
+      <div class="param-row"><span>PROX RADIUS</span><span id="vR">0.15</span></div>
+      <input type="range" id="slR" min="1" max="100" value="15"/>
+
+      <div class="param-row"><span>MAX CONNECT</span><span id="vM">42</span></div>
+      <input type="range" id="slM" min="1" max="100" value="42"/>
+
+      <div class="param-row"><span>GLOW BLUR</span><span id="vG">6</span></div>
+      <input type="range" id="slG" min="1" max="30" value="6"/>
+
+      <div class="param-row"><span>BRIGHTNESS</span><span id="vB">1.8</span></div>
+      <input type="range" id="slB" min="10" max="40" value="18"/>
+
+      <div class="param-row"><span>HUE SHIFT</span><span id="vH">340°</span></div>
+      <input type="range" id="slH" min="0" max="360" value="340"/>
+    </div>
+
+    <div>
+      <div class="panel-section-label">Node Chain</div>
+      <div class="node-chain" id="nodeChain">
+        <div class="node-item active">MEDIAPIPE INPUT</div>
+        <div class="node-item active">SELECT h1:*:xyz</div>
+        <div class="node-item active">SHUFFLE → tx ty tz</div>
+        <div class="node-item active">MERGE CHOP</div>
+        <div class="node-item active">MATH POST-ADD −0.5</div>
+        <div class="node-item active">MATH ty ×−0.5625</div>
+        <div class="node-item active">NOISE rgb</div>
+        <div class="node-item active">CHOP TO SOP</div>
+        <div class="node-item active">PROXIMITY POP</div>
+        <div class="node-item active">SPRING POP</div>
+        <div class="node-item active">RENDER TOP</div>
+        <div class="node-item active">GLOW COMPOSITE</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CANVAS -->
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="glCanvas"></canvas>
+    <div class="crosshair-h"></div>
+    <div class="crosshair-v"></div>
+    <div class="canvas-corner tl" id="coordTL">h1: x=0.000 y=0.000</div>
+    <div class="canvas-corner tr" id="coordTR">h2: x=0.000 y=0.000</div>
+    <div class="canvas-corner bl">PARTICLES: <span id="ptCount">0</span></div>
+    <div class="canvas-corner br">EDGES: <span id="edgeCount">0</span></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <aside class="panel-right">
+    <div>
+      <div class="panel-section-label">Readouts</div>
+      <div class="readout-block">
+        <div>FPS</div>
+        <div class="big-num accent" id="fpsNum">--</div>
+      </div>
+      <div class="readout-block">
+        <div>EDGES ACTIVE</div>
+        <div class="big-num accent2" id="edgeNum">0</div>
+      </div>
+      <div class="readout-block">
+        <div>NODES TOTAL</div>
+        <div class="big-num" id="nodeNum">0</div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="panel-section-label">System</div>
+      <div class="status-row">
+        <span><span class="status-dot"></span>HAND 1</span>
+        <span class="val" id="h1stat">TRACKING</span>
+      </div>
+      <div class="status-row">
+        <span><span class="status-dot" style="background:var(--accent2)"></span>HAND 2</span>
+        <span class="val" id="h2stat">TRACKING</span>
+      </div>
+      <div class="status-row">
+        <span>SPRING</span>
+        <span class="val">ACTIVE</span>
+      </div>
+      <div class="status-row">
+        <span>GLOW</span>
+        <span class="val">RENDER</span>
+      </div>
+    </div>
+
+    <div class="legend-bar">
+      <div class="panel-section-label">Color Map</div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:linear-gradient(90deg,#ff4d1c,#ff8c44)"></div>
+        NOISE R — 0.9
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:linear-gradient(90deg,#3c8040,#7ec87f)"></div>
+        NOISE G — 0.3
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:linear-gradient(90deg,#4a3cb8,#9b8ee8)"></div>
+        NOISE B — 0.6
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:linear-gradient(90deg,#e8c44a,#fff)"></div>
+        CORE DOTS
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-section-label">Mode</div>
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="modeMove">MOVE</button>
+        <button class="mode-btn" id="modeDual">DUAL</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <span>ELASTIC GLOW // TOUCHDESIGNER PARTICLE SIM</span>
+  <span>MOVE MOUSE / TOUCH TO CONTROL HAND POSITIONS</span>
+  <span>© 2026</span>
+</footer>
+
+<script>
+// ─── GLOBALS ───────────────────────────────────────────────────────────────
+const canvas = document.getElementById('glCanvas');
+const wrap = document.getElementById('canvasWrap');
+let W, H;
+
+function resize() {
+  W = wrap.clientWidth;
+  H = wrap.clientHeight;
+  canvas.width = W * devicePixelRatio;
+  canvas.height = H * devicePixelRatio;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+
+const ctx = canvas.getContext('2d');
+
+// ─── PARAMS (live from sliders) ────────────────────────────────────────────
+let P = {
+  springK: 65,
+  damping: 15,
+  proxRadius: 0.15,
+  maxConnect: 42,
+  glowBlur: 6,
+  brightness: 1.8,
+  hueShift: 340,
+};
+
+// ─── SLIDER WIRING ─────────────────────────────────────────────────────────
+function wireSlider(id, valId, key, transform) {
+  const sl = document.getElementById(id);
+  const vl = document.getElementById(valId);
+  function upd() {
+    const t = transform(parseFloat(sl.value));
+    P[key] = t.raw;
+    vl.textContent = t.label;
+    const pct = ((sl.value - sl.min) / (sl.max - sl.min) * 100).toFixed(1) + '%';
+    sl.style.setProperty('--pct', pct);
+  }
+  sl.addEventListener('input', upd);
+  upd();
+}
+wireSlider('slK','vK','springK', v=>({raw:v,label:Math.round(v)}));
+wireSlider('slD','vD','damping',  v=>({raw:v,label:Math.round(v)}));
+wireSlider('slR','vR','proxRadius',v=>({raw:v/100,label:(v/100).toFixed(2)}));
+wireSlider('slM','vM','maxConnect',v=>({raw:Math.round(v),label:Math.round(v)}));
+wireSlider('slG','vG','glowBlur', v=>({raw:v,label:Math.round(v)}));
+wireSlider('slB','vB','brightness',v=>({raw:v/10,label:(v/10).toFixed(1)}));
+wireSlider('slH','vH','hueShift', v=>({raw:v,label:Math.round(v)+'°'}));
+
+// ─── HAND POSITIONS ────────────────────────────────────────────────────────
+// normalised 0..1
+let h1 = { x: 0.3, y: 0.5, vx: 0, vy: 0 };
+let h2 = { x: 0.7, y: 0.5, vx: 0, vy: 0 };
+let dualMode = false;
+
+document.getElementById('modeMove').onclick = () => {
+  dualMode = false;
+  document.getElementById('modeMove').classList.add('active');
+  document.getElementById('modeDual').classList.remove('active');
+};
+document.getElementById('modeDual').onclick = () => {
+  dualMode = true;
+  document.getElementById('modeDual').classList.add('active');
+  document.getElementById('modeMove').classList.remove('active');
+};
+
+function trackPointer(x, y, which) {
+  const nx = x / W;
+  const ny = y / H;
+  if (!dualMode || which === 0) {
+    h1.x = nx; h1.y = ny;
+    if (dualMode) { h2.x = 1 - nx; h2.y = 1 - ny; }
+  } else {
+    h2.x = nx; h2.y = ny;
+  }
+}
+
+wrap.addEventListener('mousemove', e => {
+  const r = wrap.getBoundingClientRect();
+  if (!dualMode) {
+    h1.x = (e.clientX - r.left) / W;
+    h1.y = (e.clientY - r.top) / H;
+    h2.x = 1 - h1.x;
+    h2.y = 1 - h1.y;
+  } else {
+    h1.x = (e.clientX - r.left) / W;
+    h1.y = (e.clientY - r.top) / H;
+  }
+});
+
+wrap.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  const t0 = e.touches[0];
+  h1.x = (t0.clientX - r.left) / W;
+  h1.y = (t0.clientY - r.top) / H;
+  if (e.touches[1]) {
+    const t1 = e.touches[1];
+    h2.x = (t1.clientX - r.left) / W;
+    h2.y = (t1.clientY - r.top) / H;
+  } else {
+    h2.x = 1 - h1.x; h2.y = 1 - h1.y;
+  }
+}, { passive: false });
+
+// ─── PARTICLES ─────────────────────────────────────────────────────────────
+const N_JOINTS = 21; // MediaPipe hand landmark count per hand
+let particles = [];
+
+function initParticles() {
+  particles = [];
+  // Hand 1: 21 joints scattered around h1
+  for (let i = 0; i < N_JOINTS; i++) {
+    const angle = (i / N_JOINTS) * Math.PI * 2;
+    const r = 0.04 + Math.random() * 0.08;
+    particles.push({
+      x: h1.x + Math.cos(angle) * r,
+      y: h1.y + Math.sin(angle) * r,
+      vx: 0, vy: 0,
+      hand: 0,
+      // noise-driven color channels
+      nr: 0.9 * Math.random(),
+      ng: 0.3 * Math.random(),
+      nb: 0.6 * Math.random(),
+    });
+  }
+  // Hand 2: 21 joints scattered around h2
+  for (let i = 0; i < N_JOINTS; i++) {
+    const angle = (i / N_JOINTS) * Math.PI * 2;
+    const r = 0.04 + Math.random() * 0.08;
+    particles.push({
+      x: h2.x + Math.cos(angle) * r,
+      y: h2.y + Math.sin(angle) * r,
+      vx: 0, vy: 0,
+      hand: 1,
+      nr: 0.9 * Math.random(),
+      ng: 0.3 * Math.random(),
+      nb: 0.6 * Math.random(),
+    });
+  }
+}
+initParticles();
+
+// ─── NOISE helper ──────────────────────────────────────────────────────────
+let noiseT = 0;
+function noise(x, y, t) {
+  return (Math.sin(x * 3.7 + t * 0.8) * Math.cos(y * 2.3 - t * 0.5) + 1) * 0.5;
+}
+
+// ─── PHYSICS UPDATE ────────────────────────────────────────────────────────
+let edges = [];
+let prevTime = performance.now();
+
+function physicsStep(dt) {
+  dt = Math.min(dt, 0.05);
+  noiseT += dt * 0.3;
+
+  const anchors = [h1, h2];
+  const K = P.springK;
+  const D = P.damping;
+
+  // Advance noise color per particle
+  particles.forEach((p, i) => {
+    p.nr = 0.5 + 0.4 * noise(p.x * 2, p.y * 2, noiseT + i * 0.1);
+    p.ng = 0.15 + 0.15 * noise(p.x * 3, p.y, noiseT * 1.2 + i * 0.07);
+    p.nb = 0.3 + 0.3 * noise(p.x, p.y * 4, noiseT * 0.7 + i * 0.13);
+  });
+
+  // Spring to hand anchor
+  particles.forEach((p) => {
+    const anchor = anchors[p.hand];
+    const dx = anchor.x - p.x;
+    const dy = anchor.y - p.y;
+    // spring force
+    const fx = dx * K * 0.01;
+    const fy = dy * K * 0.01;
+    p.vx = (p.vx + fx * dt) * (1 - D * 0.02 * dt);
+    p.vy = (p.vy + fy * dt) * (1 - D * 0.02 * dt);
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    // clamp
+    p.x = Math.max(0.01, Math.min(0.99, p.x));
+    p.y = Math.max(0.01, Math.min(0.99, p.y));
+  });
+
+  // Proximity edges
+  edges = [];
+  const R2 = P.proxRadius * P.proxRadius;
+  const maxE = P.maxConnect;
+  for (let i = 0; i < particles.length && edges.length < maxE * 2; i++) {
+    let count = 0;
+    for (let j = i + 1; j < particles.length && count < 5; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      if (dx * dx + dy * dy < R2) {
+        edges.push([i, j]);
+        count++;
+      }
+    }
+  }
+}
+
+// ─── HUE SHIFT ─────────────────────────────────────────────────────────────
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  s /= 100; l /= 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 60)       { r=c; g=x; b=0; }
+  else if (h < 120) { r=x; g=c; b=0; }
+  else if (h < 180) { r=0; g=c; b=x; }
+  else if (h < 240) { r=0; g=x; b=c; }
+  else if (h < 300) { r=x; g=0; b=c; }
+  else              { r=c; g=0; b=x; }
+  return [(r+m)*255, (g+m)*255, (b+m)*255];
+}
+
+function particleColor(p, alpha) {
+  // base: nr->R, ng->G, nb->B with hue shift modulation
+  const hs = P.hueShift;
+  const [hr, hg, hb] = hslToRgb(hs, 80, 55);
+  const r = Math.round(p.nr * hr);
+  const g = Math.round(p.ng * hg + p.ng * 40);
+  const b = Math.round(p.nb * hb);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+// ─── RENDER ────────────────────────────────────────────────────────────────
+const offscreen = document.createElement('canvas');
+const offCtx = offscreen.getContext('2d');
+
+function render() {
+  // Offscreen: draw particles & edges
+  offscreen.width = W;
+  offscreen.height = H;
+  offCtx.clearRect(0, 0, W, H);
+
+  const bright = P.brightness;
+
+  // Edges
+  edges.forEach(([i, j]) => {
+    const a = particles[i], b = particles[j];
+    const ax = a.x * W, ay = a.y * H;
+    const bx = b.x * W, by = b.y * H;
+    const dist = Math.hypot(ax - bx, ay - by);
+    const maxDist = P.proxRadius * W;
+    const alpha = (1 - dist / maxDist) * 0.55 * bright;
+    const grad = offCtx.createLinearGradient(ax, ay, bx, by);
+    grad.addColorStop(0, particleColor(a, alpha));
+    grad.addColorStop(1, particleColor(b, alpha));
+    offCtx.beginPath();
+    offCtx.moveTo(ax, ay);
+    offCtx.lineTo(bx, by);
+    offCtx.strokeStyle = grad;
+    offCtx.lineWidth = 1.5;
+    offCtx.stroke();
+  });
+
+  // Dot cores
+  particles.forEach(p => {
+    const px = p.x * W, py = p.y * H;
+    const col = particleColor(p, 0.9);
+    offCtx.beginPath();
+    offCtx.arc(px, py, 2.5, 0, Math.PI * 2);
+    offCtx.fillStyle = col;
+    offCtx.fill();
+    // bright core
+    offCtx.beginPath();
+    offCtx.arc(px, py, 1.0, 0, Math.PI * 2);
+    offCtx.fillStyle = `rgba(255,240,200,0.95)`;
+    offCtx.fill();
+  });
+
+  // ─── Main canvas: background + glow passes ───
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#050503';
+  ctx.fillRect(0, 0, W, H);
+
+  // Glow pass 1: wide soft
+  ctx.save();
+  ctx.filter = `blur(${P.glowBlur * 3}px) brightness(${P.brightness * 0.7})`;
+  ctx.drawImage(offscreen, 0, 0);
+  ctx.restore();
+
+  // Glow pass 2: tight bloom
+  ctx.save();
+  ctx.filter = `blur(${P.glowBlur * 0.8}px) brightness(${P.brightness})`;
+  ctx.globalCompositeOperation = 'screen';
+  ctx.drawImage(offscreen, 0, 0);
+  ctx.restore();
+
+  // Glow pass 3: extra additive
+  ctx.save();
+  ctx.filter = `blur(${P.glowBlur * 1.5}px) brightness(${P.brightness * 1.2})`;
+  ctx.globalCompositeOperation = 'screen';
+  ctx.drawImage(offscreen, 0, 0);
+  ctx.restore();
+
+  // Final sharp draw on top
+  ctx.save();
+  ctx.filter = 'none';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(offscreen, 0, 0);
+  ctx.restore();
+
+  // Hand anchor indicators
+  [h1, h2].forEach((h, idx) => {
+    const hx = h.x * W, hy = h.y * H;
+    const col = idx === 0 ? '#ff4d1c' : '#e8c44a';
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.5;
+    // crosshair
+    ctx.beginPath(); ctx.moveTo(hx - 12, hy); ctx.lineTo(hx + 12, hy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx, hy - 12); ctx.lineTo(hx, hy + 12); ctx.stroke();
+    // ring
+    ctx.beginPath(); ctx.arc(hx, hy, 18, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.2;
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+// ─── FPS ───────────────────────────────────────────────────────────────────
+let frameCount = 0, lastFPS = performance.now();
+
+// ─── LOOP ──────────────────────────────────────────────────────────────────
+function loop(ts) {
+  const dt = (ts - prevTime) / 1000;
+  prevTime = ts;
+
+  physicsStep(dt);
+  render();
+
+  // UI updates
+  frameCount++;
+  if (ts - lastFPS > 500) {
+    const fps = Math.round(frameCount / ((ts - lastFPS) / 1000));
+    document.getElementById('fpsNum').textContent = fps;
+    document.getElementById('edgeNum').textContent = edges.length;
+    document.getElementById('nodeNum').textContent = particles.length;
+    document.getElementById('edgeCount').textContent = edges.length;
+    document.getElementById('ptCount').textContent = particles.length;
+    document.getElementById('coordTL').textContent =
+      `H1  x=${h1.x.toFixed(3)}  y=${h1.y.toFixed(3)}`;
+    document.getElementById('coordTR').textContent =
+      `H2  x=${h2.x.toFixed(3)}  y=${h2.y.toFixed(3)}`;
+    frameCount = 0;
+    lastFPS = ts;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ─── INIT ──────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => { resize(); });
+resize();
+requestAnimationFrame(loop);
+
+// Animate node chain highlight cascade
+const nodeItems = document.querySelectorAll('.node-item');
+let ni = 0;
+setInterval(() => {
+  nodeItems.forEach(n => n.classList.remove('active'));
+  // ripple highlight downward
+  for (let k = 0; k < nodeItems.length; k++) {
+    nodeItems[k].classList.toggle('active', k <= ni);
+  }
+  ni = (ni + 1) % nodeItems.length;
+}, 120);
+</script>
+</body>
+</html>
